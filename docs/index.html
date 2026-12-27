@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TinyPerpME: how it works</title>
+<style>
+  :root { --bg:#f6f7fb; --card:#fff; --ink:#1d2333; --muted:#5b6478; --line:#dde1ea; --accent:#2f5bd3; --ok:#1d7a46; --warn:#a15c00; --bad:#b3261e; --pend:#6b4fc4; }
+  * { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
+  header { background:#1d2333; color:#fff; padding:20px 16px 18px; }
+  header h1 { margin:0 0 6px; font-size:1.55rem; }
+  header p { margin:0; color:#d5dbe8; max-width:46rem; }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
+  h2 { margin-top:0; font-size:1.2rem; }
+  h3 { font-size:1rem; margin:14px 0 6px; }
+  p { margin:0 0 10px; }
+  .muted { color:var(--muted); }
+  .lead { font-size:1.05rem; }
+  ol.run, ul.parts { margin:8px 0 12px; padding-left:1.3rem; }
+  ol.run li, ul.parts li { margin:0 0 6px; }
+  details { margin-top:8px; }
+  summary { cursor:pointer; font-weight:600; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; }
+  dt { font-weight:600; }
+  dd { margin:0; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background:#eef1f7; padding:1px 4px; border-radius:4px; font-size:.9em; }
+  pre { background:#f1f3f8; border:1px solid var(--line); border-radius:6px; padding:10px; overflow-x:auto; font-size:.85rem; margin:6px 0; max-width:100%; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  .variants { display:flex; flex-wrap:wrap; gap:6px; }
+  .variants button { background:#fff; color:var(--ink); border-color:var(--line); }
+  .variants button.active { background:#1d2333; color:#fff; border-color:#1d2333; }
+  .layout { display:grid; grid-template-columns: 260px minmax(0, 1fr); gap:14px; }
+  .layout > *, .tables > *, .cols3 > *, main, section, .arch-wrap, .scroll { min-width:0; }
+  .lines { list-style:none; padding:0; margin:0; border:1px solid var(--line); border-radius:8px; overflow:hidden; max-height:520px; overflow-y:auto; }
+  .lines li { display:flex; gap:6px; padding:4px 8px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.82rem; border-bottom:1px solid #eef0f5; cursor:pointer; align-items:center; }
+  .lines li.current { background:#e3ebff; font-weight:700; }
+  .lines li.future { color:#9aa1b3; }
+  .lines li .seq { width:1.6em; color:var(--muted); text-align:right; }
+  .tag { font-size:.7rem; padding:0 5px; border-radius:4px; margin-left:auto; white-space:nowrap; font-family: system-ui, sans-serif; font-weight:600; }
+  .tag.wait { background:#ece6fb; color:var(--pend); }
+  .tag.done { background:#e0f2e7; color:var(--ok); }
+  .tag.rej { background:#fbe3e1; color:var(--bad); }
+  .tag.setup { background:#eceef3; color:var(--muted); }
+  .stephead { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+  .stephead .cmd { font-size:1.15rem; font-weight:700; }
+  .note { border-left:4px solid var(--accent); padding:6px 10px; background:#f3f6ff; margin:8px 0; }
+  .note.warn { border-color:var(--warn); background:#fff6e8; }
+  .tables { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .scroll { overflow-x:auto; max-width:100%; }
+  table { border-collapse:collapse; width:100%; font-size:.85rem; }
+  th, td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  th { background:#f1f3f8; font-weight:600; }
+  td.l, th.l { text-align:left; }
+  .neg { color:var(--bad); }
+  .flag { color:var(--bad); font-weight:600; }
+  .ok { color:var(--ok); font-weight:600; }
+  .cols3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  .empty { color:var(--muted); font-style:italic; font-size:.85rem; }
+  .arch-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:#fbfcfe; max-width:100%; }
+  .arch-wrap svg { display:block; min-width:980px; width:100%; height:auto; }
+  .arch-node rect { fill:#f3f6ff; stroke:var(--accent); stroke-width:2; cursor:pointer; }
+  .arch-node text { pointer-events:none; font-family: system-ui, sans-serif; fill:var(--ink); }
+  .arch-node .nm { font-weight:700; font-size:15px; }
+  .arch-node .sub { font-size:12px; fill:var(--muted); }
+  .arch-node.ext rect { fill:#fff; stroke:#8a93a8; stroke-dasharray:6 4; }
+  .arch-node.sel rect { fill:#e3ebff; stroke:#1d2333; stroke-width:3; }
+  .arch-node.hot rect { fill:#fff1c2; stroke:var(--warn); stroke-width:3; }
+  .arch-node.dim { opacity:.35; }
+  .arch-edge .hit { fill:none; stroke:transparent; stroke-width:16; cursor:pointer; }
+  .arch-edge path.line { fill:none; stroke:#7b86a0; stroke-width:1.8; cursor:pointer; pointer-events:none; }
+  .arch-edge text { font-size:12px; fill:#3d4660; font-family: system-ui, sans-serif; cursor:pointer; paint-order:stroke; stroke:#fbfcfe; stroke-width:4px; stroke-linejoin:round; }
+  .arch-edge.hot path.line { stroke:var(--warn); stroke-width:3.5; marker-end:url(#arrowHot); }
+  .arch-edge.hot text { fill:#7a4300; font-weight:700; }
+  .arch-edge.sel path.line { stroke:#1d2333; stroke-width:3.5; }
+  .arch-edge.dim { opacity:.18; }
+  .arch-edge.rel path.line { stroke:var(--accent); stroke-width:2.6; }
+  .arch-detail { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+  .arch-detail .note { margin:0; }
+  ol.arch-steps { margin:6px 0 0; padding-left:22px; }
+  ol.arch-steps li { cursor:pointer; padding:2px 4px; border-radius:4px; }
+  ol.arch-steps li.current { background:#fff1c2; font-weight:600; }
+  .legend { font-size:.85rem; color:var(--muted); margin-top:6px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin:0 4px 0 10px; border:2px solid; }
+  @media (max-width: 800px) {
+    .layout, .tables, .cols3, .arch-detail { grid-template-columns:minmax(0, 1fr); }
+    dl { grid-template-columns:1fr; }
+    dd { margin-bottom:6px; }
+    .lines { max-height:260px; }
+    header h1 { font-size:1.35rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>TinyPerpME</h1>
+  <p>A small Java program that shows how a perpetual futures matching engine keeps leveraged positions funded. Everything stays in memory, and a replay produces the same state dump, byte for byte.</p>
+</header>
+<main>
+
+<section id="overview">
+  <h2>What it is, and how a run works</h2>
+  <p class="lead">A perpetual futures contract tracks an asset price, such as BTC, and never expires. A matching engine takes buy and sell orders for that contract, fills them when the prices meet, and makes sure each trader can still cover the position. The trader puts up collateral, which is less than the full value of the position. That is leverage. The engine values the open position at a mark price, checks margin, moves funding between longs and shorts, and liquidates an account that can no longer cover its losses.</p>
+  <p>TinyPerpME (Tiny Perp Matching Engine) is a single threaded Java 21 command line program. It simulates that job for one contract, in one margin mode: all of an account's collateral backs its position. It is a readable sample. It is not a live exchange, and it is not connected to a real blockchain.</p>
+  <p>A run simulates these pieces:</p>
+  <ul class="parts">
+    <li><b>Order book.</b> Resting buys come first at the highest price, resting sells at the lowest price. At the same price, the earlier order comes first. A trade fills at the resting order's price.</li>
+    <li><b>Collateral.</b> An account deposits cash, and may withdraw cash that is not needed as margin.</li>
+    <li><b>Margin.</b> Initial margin is required to open or add risk. Maintenance margin is required to keep a position open. In the examples, those rates are 10% and 5%, so leverage is up to 10x.</li>
+    <li><b>Funding.</b> On <code>FUND</code>, a positive rate means longs pay shorts. A negative rate means shorts pay longs.</li>
+    <li><b>Liquidation.</b> On <code>LIQCHK</code>, an account whose equity is below its maintenance margin has its whole position closed at the mark price.</li>
+    <li><b>Shortfall.</b> If that close loses more than the account's collateral, the missing amount is recorded. This sample has no insurance fund.</li>
+    <li><b>Event log and replay.</b> Each input line is numbered and stored. Replay reads the log on a fresh engine and must produce the same dump.</li>
+    <li><b>Mock onchain block layer.</b> Transactions wait in memory until a <code>BLOCK</code> applies them together, the way a blockchain applies a block. There is no network, wallet, gas, or smart contract language.</li>
+  </ul>
+  <h3>How a run works</h3>
+  <ol class="run">
+    <li><code>CFG</code> sets the price tick and the two margin rates. <code>ACCT</code> opens an account with a zero balance. Both apply at once.</li>
+    <li><code>DEP</code>, <code>WD</code>, <code>NEW</code>, <code>CXL</code>, <code>MARK</code>, <code>FUND</code>, and <code>LIQCHK</code> are transactions. Each one joins a queue and changes nothing yet. <code>MARK</code> is the mock price oracle's update.</li>
+    <li><code>BLOCK</code> takes every waiting transaction into the next block, starting at block 1. <code>BLOCK N</code>, or a bare <code>BLOCK</code>, keeps submission order. <code>BLOCK R</code> reverses that order. <code>BLOCK F</code> records the first transaction as <code>FAILED</code> and changes nothing else. The rest of the block still applies. An empty block has nothing to fail.</li>
+    <li>The engine applies each transaction in the block's order, using the state left by the transactions before it. Margin is checked when the transaction is applied, not when it is submitted.</li>
+    <li>The log stores each input line as <code>&lt;seq&gt; &lt;command&gt;</code>. Right after each <code>BLOCK</code> line, it stores one <code>TX</code> line per included transaction, with the result <code>OK</code>, <code>REJ</code> and a reason, or <code>FAILED</code>.</li>
+    <li>The dump is the canonical state: mark, book, accounts, rejects, anything still waiting, block results, shortfall, funding residual, and <code>END</code>. Replay must match it byte for byte.</li>
+  </ol>
+  <p>Prices and money are integers with 4 decimal places. <code>100.5000</code> is stored as <code>1005000</code>. A funding rate has 6 decimal places: <code>0.010000</code> means 1%. Quantity is a whole number of contracts, at least 1. Margin requirements round up, so the engine never asks for too little. Funding payments round down. Realized profit and loss on a partial close rounds toward zero, and any leftover fraction stays in the entry cost.</p>
+  <p class="muted">Rejects are <code>DUP_OID</code>, <code>UNKNOWN</code>, <code>BAD_QTY</code>, <code>BAD_PX</code>, <code>MARGIN</code>, and <code>NO_MARK</code>. A rejected command changes nothing except the reject list. An order that can only reduce the position is allowed even when the account is below initial margin. Any other order needs a mark price, or it is rejected with <code>NO_MARK</code>.</p>
+  <details>
+    <summary>Short glossary</summary>
+    <dl>
+      <dt>Collateral</dt><dd>Cash an account deposits to back its positions.</dd>
+      <dt>Long and short</dt><dd>A long position gains when the price rises. A short position gains when the price falls.</dd>
+      <dt>Position</dt><dd>A signed size. Positive is long, negative is short, zero is flat.</dd>
+      <dt>Entry cost</dt><dd>The notional paid to open the current position. Entry price is entry cost divided by position size.</dd>
+      <dt>Unrealized PnL</dt><dd>The gain or loss on an open position at the mark price. Realized PnL is locked in when a position is closed, and goes into the balance at once.</dd>
+      <dt>Equity</dt><dd>Balance plus unrealized PnL.</dd>
+      <dt>Mark price</dt><dd>The price used to value positions and decide liquidations. It is supplied as an input, so one odd trade cannot by itself trigger a liquidation.</dd>
+      <dt>Funding residual</dt><dd>The difference between funding paid and funding received. Rounding, or a liquidation that removed one side, can make the two sides differ. The residual keeps the money accounted for.</dd>
+      <dt>Transaction</dt><dd>A request such as a deposit or a new order. It waits until a block includes it.</dd>
+      <dt>Block</dt><dd>A group of transactions applied together, in a fixed order.</dd>
+      <dt>Oracle</dt><dd>A service that brings an outside price onto a chain. Here, <code>MARK</code> is that update.</dd>
+    </dl>
+  </details>
+</section>
+
+<section id="architecture">
+  <h2>Interactive architecture</h2>
+  <p>Each box is a Java file, or the input and the dump. Pick a path, then use Next, Back, Play, Reset, or Show all. You can also click a box, an arrow, or a step in the list. The diagram scrolls sideways on a narrow screen. The page itself does not.</p>
+  <div class="variants" id="archPaths"></div>
+  <div class="controls">
+    <button class="secondary" id="archBack">&larr; Back</button>
+    <button id="archNext">Next &rarr;</button>
+    <button class="secondary" id="archPlay">Play</button>
+    <button class="secondary" id="archReset">Reset</button>
+    <button class="secondary" id="archClear">Show all</button>
+    <span class="muted" id="archProgress"></span>
+  </div>
+  <div class="arch-wrap">
+    <svg id="archSvg" viewBox="0 0 1160 670" role="img" aria-label="Architecture diagram of the TinyPerpME Java files">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7b86a0"/></marker>
+        <marker id="arrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a15c00"/></marker>
+        <marker id="arrowRel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f5bd3"/></marker>
+      </defs>
+      <g id="archEdges"></g>
+      <g id="archNodes"></g>
+    </svg>
+  </div>
+  <p class="legend"><span class="sw" style="background:#fff1c2;border-color:var(--warn)"></span>current step<span class="sw" style="background:#e3ebff;border-color:#1d2333"></span>selected box or arrow<span class="sw" style="background:#f3f6ff;border-color:var(--accent)"></span>connected to the selection<span class="sw" style="background:#fff;border-color:#8a93a8;border-style:dashed"></span>input or output, not a Java file</p>
+  <div class="arch-detail">
+    <div class="note" id="archDetail">Pick a path, or click a box or an arrow.</div>
+    <div>
+      <h3 style="margin-top:0" id="archPathTitle">Path steps</h3>
+      <ol class="arch-steps" id="archSteps"></ol>
+    </div>
+  </div>
+</section>
+
+<section id="walk">
+  <h2>Interactive walkthrough</h2>
+  <p>Step through one input line at a time. The page follows the same rules as the Java program and shows the state after each line. It is a guide to that behavior, not the program itself. At the end, the dump and the event log are compared with the files the Java program writes. Arrow keys also move the walkthrough.</p>
+  <div class="variants" id="variants">
+    <button data-v="main" class="active">Main example</button>
+    <button data-v="reversed">Reversed block</button>
+    <button data-v="shortfall">Shortfall</button>
+  </div>
+  <p class="muted" id="variantDesc"></p>
+  <div class="controls">
+    <button class="secondary" id="back">&larr; Back</button>
+    <button id="next">Next &rarr;</button>
+    <button class="secondary" id="reset">Reset</button>
+    <span class="muted" id="progress"></span>
+  </div>
+  <div class="layout">
+    <ol class="lines" id="lines"></ol>
+    <div>
+      <div class="stephead"><span class="muted" id="stepLabel"></span> <span class="cmd mono" id="stepCmd"></span> <span id="stepStatus"></span></div>
+      <div class="note" id="stepNote"></div>
+      <div class="note warn" id="variantNote" hidden></div>
+      <div class="cols3">
+        <div><h3>Waiting in queue</h3><div id="pending"></div></div>
+        <div><h3>Order book</h3><div id="book" class="scroll"></div></div>
+        <div><h3>Rejects</h3><div id="rejects"></div></div>
+      </div>
+      <h3>Accounts <span class="muted" id="markLabel"></span></h3>
+      <div class="scroll" id="accounts"></div>
+      <p class="muted" style="font-size:.85rem">Equity is balance plus unrealized PnL. IM req. is the initial margin needed, counting resting orders. MM req. is the maintenance margin needed. A position is liquidated only when equity is strictly below maintenance margin.</p>
+      <div class="tables">
+        <div><h3>Onchain record</h3><div class="scroll" id="txrec"></div></div>
+        <div><h3>Event log so far</h3><pre id="log"></pre></div>
+      </div>
+      <div id="totals" class="muted"></div>
+    </div>
+  </div>
+  <h3>Dump of this step</h3>
+  <p class="muted" id="finalNote"></p>
+  <div class="tables">
+    <div><h3>Dump from this page</h3><pre id="dump"></pre></div>
+    <div><h3>Dump from the Java program</h3><pre id="specdump"></pre></div>
+  </div>
+  <p id="dumpcheck"></p>
+  <p class="muted" style="margin-bottom:0">An <code>ACCT</code> line in the dump has five columns: account, balance, position, entryCost, and realized. <code>MARK</code> and <code>BOOK</code> use two spaces after the tag. The other tags use one space. The dump ends with a newline.</p>
+</section>
+
+<section id="modules">
+  <h2>The eight Java files</h2>
+  <p>The package is <code>com.tinyperpme</code>, under <code>src/main/java/com/tinyperpme/</code>. <code>SPEC.md</code> is Spec v5, the source of truth. The session that applies each line lives in <code>Main.java</code>.</p>
+  <div class="scroll"><table>
+    <thead><tr><th class="l">File</th><th class="l">What it holds</th></tr></thead>
+    <tbody>
+      <tr><td class="l"><code>Main.java</code></td><td class="l"><code>run</code> reads the input, writes the event log and the dump. <code>replay</code> reruns a log. <code>Session</code> numbers each line through <code>Log</code>, then routes it. Replay uses the recorded block results and does not reorder transactions again.</td></tr>
+      <tr><td class="l"><code>Commands.java</code></td><td class="l">Parses positional text into named records: <code>Cfg</code>, <code>Acct</code>, <code>Block</code>, <code>Dep</code>, <code>Wd</code>, <code>New</code>, <code>Cxl</code>, <code>Mark</code>, <code>Fund</code>, and <code>Liqchk</code>. Blank lines and lines that start with <code>#</code> are dropped.</td></tr>
+      <tr><td class="l"><code>Model.java</code></td><td class="l">Scaled prices and money. <code>Price</code> uses scale 10^4. <code>Rate</code> uses scale 10^6. <code>Account</code> holds balance, position, entryCost, and realized. Also <code>Order</code>, and the value records <code>Reject</code>, <code>Pending</code>, <code>TxResult</code>, and <code>AppliedFill</code>.</td></tr>
+      <tr><td class="l"><code>Book.java</code></td><td class="l">The price and time ordered book. Matching fills at the resting order's price. Unfilled quantity rests. The dump lists buys from high price to low, then sells from low price to high.</td></tr>
+      <tr><td class="l"><code>Engine.java</code></td><td class="l">Applies setup at once, and applies each transaction when a block includes it. Positions and PnL, including <code>entryCostClosed</code> on a partial close. Margin uses <code>BPS_PER_UNIT</code>, which is 10000. Also funding, liquidation, and shortfall.</td></tr>
+      <tr><td class="l"><code>Chain.java</code></td><td class="l">The mock onchain part. It keeps the pending queue and <code>blockNumber</code>. Live <code>BLOCK</code> uses mode N, R, or F. Replay applies the recorded <code>TX</code> results in the recorded order.</td></tr>
+      <tr><td class="l"><code>Log.java</code></td><td class="l">One writer. Input lines are numbered from 1 and appended before they are handled. Block results are appended right after the <code>BLOCK</code> line, with no new sequence number, so <code>END</code> stays equal to the last input line.</td></tr>
+      <tr><td class="l"><code>Dump.java</code></td><td class="l">Writes the canonical dump from the engine and the chain, in the fixed order from Spec v5 section 11.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Commands</h3>
+  <div class="scroll"><table>
+    <thead><tr><th class="l">Command</th><th class="l">When it applies</th><th class="l">Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="l"><code>CFG &lt;tick&gt; &lt;imBps&gt; &lt;mmBps&gt;</code></td><td class="l">At once</td><td class="l">First line. Tick, initial margin, and maintenance margin. Rates are basis points: <code>1000</code> means 10%.</td></tr>
+      <tr><td class="l"><code>ACCT &lt;acct&gt;</code></td><td class="l">At once</td><td class="l">Opens an account with a zero balance.</td></tr>
+      <tr><td class="l"><code>DEP</code> / <code>WD</code></td><td class="l">In a block</td><td class="l">Deposits or withdraws collateral.</td></tr>
+      <tr><td class="l"><code>NEW &lt;acct&gt; &lt;oid&gt; &lt;B|S&gt; &lt;qty&gt; &lt;px&gt;</code></td><td class="l">In a block</td><td class="l">New limit order. <code>oid</code> is unique per account for the whole run.</td></tr>
+      <tr><td class="l"><code>CXL &lt;acct&gt; &lt;oid&gt;</code></td><td class="l">In a block</td><td class="l">Cancels a resting order.</td></tr>
+      <tr><td class="l"><code>MARK &lt;px&gt;</code></td><td class="l">In a block</td><td class="l">Sets the mark price.</td></tr>
+      <tr><td class="l"><code>FUND &lt;rate&gt;</code></td><td class="l">In a block</td><td class="l">Applies one funding payment at the current mark.</td></tr>
+      <tr><td class="l"><code>LIQCHK</code></td><td class="l">In a block</td><td class="l">Liquidates every account below maintenance margin, in name order.</td></tr>
+      <tr><td class="l"><code>BLOCK [N|R|F]</code></td><td class="l">At once</td><td class="l">Includes every waiting transaction in the next block and applies it.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="scope">
+  <h2>Left out on purpose</h2>
+  <p style="margin-bottom:0">Spec v5 section 2 leaves out an insurance fund, auto-deleveraging, computing a mark or index price, the detailed order lifecycle, extra contracts, extra margin modes, trading fees, partial liquidations, and order types other than plain limit orders. The mock onchain part has no real blockchain, wallets, network, gas fees, or smart contract language.</p>
+</section>
+
+</main>
+<script>
+"use strict";
+/* Browser guide to the TinyPerpME Java program and Spec v5.
+   Not the Java engine itself.
+   Prices and money are integers scaled by 10000. Funding rates are integers scaled by 1000000. */
+
+const S = 10000n;
+const BPS_PER_UNIT = 10000n;
+const RATE_SCALE = 1000000n;
+
+function parseScaled(str, decimals) {
+  const neg = str.startsWith("-");
+  const t = neg ? str.slice(1) : str;
+  const [w, f = ""] = t.split(".");
+  const frac = (f + "0".repeat(decimals)).slice(0, decimals);
+  const v = BigInt(w) * (10n ** BigInt(decimals)) + BigInt(frac || "0");
+  return neg ? -v : v;
+}
+function fmt4(v) {
+  const neg = v < 0n; const a = neg ? -v : v;
+  return (neg ? "-" : "") + (a / S).toString() + "." + (a % S).toString().padStart(4, "0");
+}
+function ceilDiv(a, b) { return a <= 0n ? 0n : (a + b - 1n) / b; }
+function divTowardZero(a, b) { return a / b; }
+const abs = (x) => (x < 0n ? -x : x);
+
+const TX_CMDS = new Set(["DEP", "WD", "NEW", "CXL", "MARK", "FUND", "LIQCHK"]);
+
+function newState() {
+  return {
+    tick: null, imBps: 0n, mmBps: 0n, mark: null,
+    accts: {}, order: [], book: [], orderSeq: 0, usedOids: {},
+    pending: [], blocks: [], txrec: [], rejects: [], log: [],
+    blockNumber: 0, shortfall: 0n, fundResidual: 0n, lastSeq: 0
+  };
+}
+function clone(s) {
+  return JSON.parse(JSON.stringify(s, (k, v) => typeof v === "bigint" ? { __b: v.toString() } : v),
+    (k, v) => v && typeof v === "object" && v.__b !== undefined ? BigInt(v.__b) : v);
+}
+
+function acct(s, name) { return s.accts[name]; }
+function unrealized(s, a) {
+  if (a.position === 0n || s.mark === null) return 0n;
+  return divTowardZero(a.position * (s.mark * abs(a.position) - a.entryCost), abs(a.position));
+}
+function equity(s, a) { return a.balance + unrealized(s, a); }
+function resting(s, name, side) {
+  return s.book.filter(o => o.acct === name && o.side === side).reduce((t, o) => t + o.leaves, 0n);
+}
+function imRequired(s, a, extra) {
+  if (s.mark === null) return 0n;
+  let up = a.position + resting(s, a.name, "B");
+  let down = a.position - resting(s, a.name, "S");
+  if (extra) { if (extra.side === "B") up += extra.qty; else down -= extra.qty; }
+  const worst = up > -down ? up : -down;
+  return ceilDiv(worst * s.mark * s.imBps, BPS_PER_UNIT);
+}
+function mmRequired(s, a) {
+  if (s.mark === null || a.position === 0n) return 0n;
+  return ceilDiv(abs(a.position) * s.mark * s.mmBps, BPS_PER_UNIT);
+}
+
+/* Closed-part entry cost. PnL already rounded toward zero, so the leftover fraction stays in the remaining entry cost. */
+function entryCostClosed(longPosition, px, closeQty, pnl) {
+  return longPosition ? px * closeQty - pnl : px * closeQty + pnl;
+}
+
+function applyFill(a, side, qty, px) {
+  const signed = side === "B" ? qty : -qty;
+  if (a.position === 0n || (a.position > 0n) === (signed > 0n)) {
+    a.position += signed; a.entryCost += px * qty; return;
+  }
+  const size = abs(a.position);
+  const closeQty = qty < size ? qty : size;
+  let pnl;
+  if (a.position > 0n) pnl = divTowardZero(closeQty * (px * size - a.entryCost), size);
+  else pnl = divTowardZero(closeQty * (a.entryCost - px * size), size);
+  a.realized += pnl; a.balance += pnl;
+  if (closeQty === size) { a.entryCost = 0n; a.position = 0n; }
+  else {
+    a.entryCost -= entryCostClosed(a.position > 0n, px, closeQty, pnl);
+    a.position += a.position > 0n ? -closeQty : closeQty;
+  }
+  const rest = qty - closeQty;
+  if (rest > 0n) { a.position = side === "B" ? rest : -rest; a.entryCost = px * rest; }
+}
+
+function sortBook(s) {
+  s.book.sort((x, y) => {
+    if (x.side !== y.side) return x.side === "B" ? -1 : 1;
+    if (x.px !== y.px) return x.side === "B" ? (x.px > y.px ? -1 : 1) : (x.px < y.px ? -1 : 1);
+    return x.seq - y.seq;
+  });
+}
+
+function reject(s, seq, reason) { s.rejects.push({ seq, reason }); return "REJ " + reason; }
+
+function applyTx(s, t) {
+  const p = t.parts, seq = t.seq, cmd = p[0];
+  if (cmd === "DEP" || cmd === "WD") {
+    const a = acct(s, p[1]); if (!a) return reject(s, seq, "UNKNOWN");
+    const amt = parseScaled(p[2], 4);
+    if (amt <= 0n) return reject(s, seq, "BAD_QTY");
+    if (cmd === "DEP") { a.balance += amt; return "OK"; }
+    if (amt > a.balance) return reject(s, seq, "MARGIN");
+    if (equity(s, a) - amt < imRequired(s, a)) return reject(s, seq, "MARGIN");
+    a.balance -= amt; return "OK";
+  }
+  if (cmd === "NEW") {
+    const [, name, oid, side, q, pxs] = p;
+    const a = acct(s, name); if (!a) return reject(s, seq, "UNKNOWN");
+    if (!/^\d+$/.test(q) || BigInt(q) < 1n) return reject(s, seq, "BAD_QTY");
+    const qty = BigInt(q);
+    let px;
+    try { px = parseScaled(pxs, 4); } catch (err) { return reject(s, seq, "BAD_PX"); }
+    if (px <= 0n || (s.tick !== null && px % s.tick !== 0n)) return reject(s, seq, "BAD_PX");
+    if (side !== "B" && side !== "S") return reject(s, seq, "BAD_PX");
+    s.usedOids[name] = s.usedOids[name] || [];
+    if (s.usedOids[name].includes(oid)) return reject(s, seq, "DUP_OID");
+    const sameSideResting = resting(s, name, side);
+    const reducesOnly = (side === "S" && a.position > 0n && qty + sameSideResting <= a.position) ||
+                        (side === "B" && a.position < 0n && qty + sameSideResting <= -a.position);
+    if (!reducesOnly) {
+      if (s.mark === null) return reject(s, seq, "NO_MARK");
+      if (equity(s, a) < imRequired(s, a, { side, qty })) return reject(s, seq, "MARGIN");
+    }
+    s.usedOids[name].push(oid);
+    let leaves = qty;
+    const events = [];
+    while (leaves > 0n) {
+      sortBook(s);
+      const best = s.book.filter(o => o.side !== side && (side === "B" ? o.px <= px : o.px >= px))[0];
+      if (!best) break;
+      const fill = leaves < best.leaves ? leaves : best.leaves;
+      applyFill(a, side, fill, best.px);
+      applyFill(acct(s, best.acct), best.side, fill, best.px);
+      leaves -= fill; best.leaves -= fill;
+      events.push(name + " traded " + fill + " with " + best.acct + " at " + fmt4(best.px));
+      if (best.leaves === 0n) s.book = s.book.filter(o => o !== best);
+    }
+    if (leaves > 0n) { s.book.push({ side, px, acct: name, oid, leaves, seq: ++s.orderSeq }); sortBook(s); }
+    t.events = events; t.rested = leaves;
+    return "OK";
+  }
+  if (cmd === "CXL") {
+    if (!acct(s, p[1])) return reject(s, seq, "UNKNOWN");
+    const o = s.book.find(o => o.acct === p[1] && o.oid === p[2]);
+    if (!o) return reject(s, seq, "UNKNOWN");
+    s.book = s.book.filter(x => x !== o); return "OK";
+  }
+  if (cmd === "MARK") {
+    let px;
+    try { px = parseScaled(p[1], 4); } catch (err) { return reject(s, seq, "BAD_PX"); }
+    if (px <= 0n || (s.tick !== null && px % s.tick !== 0n)) return reject(s, seq, "BAD_PX");
+    s.mark = px; return "OK";
+  }
+  if (cmd === "FUND") {
+    if (s.mark === null) return reject(s, seq, "NO_MARK");
+    const rate = parseScaled(p[1], 6);
+    const absRate = abs(rate);
+    for (const n of s.order) {
+      const a = s.accts[n]; if (a.position === 0n) continue;
+      const amt = (abs(a.position) * s.mark * absRate) / RATE_SCALE;
+      const isLong = a.position > 0n;
+      const pays = (rate > 0n && isLong) || (rate < 0n && !isLong);
+      if (pays) { a.balance -= amt; s.fundResidual += amt; }
+      else if (rate !== 0n) { a.balance += amt; s.fundResidual -= amt; }
+    }
+    return "OK";
+  }
+  if (cmd === "LIQCHK") {
+    if (s.mark === null) return "OK";
+    const names = [...s.order].sort();
+    for (const n of names) {
+      const a = s.accts[n];
+      if (a.position === 0n) continue;
+      if (equity(s, a) < mmRequired(s, a)) {
+        s.book = s.book.filter(o => o.acct !== n);
+        const size = abs(a.position);
+        const closeSide = a.position > 0n ? "S" : "B";
+        applyFill(a, closeSide, size, s.mark);
+        if (a.balance < 0n) { s.shortfall += -a.balance; a.balance = 0n; }
+      }
+    }
+    return "OK";
+  }
+  return reject(s, seq, "UNKNOWN");
+}
+
+function handleLine(s, line, seq) {
+  s.lastSeq = seq;
+  s.log.push(seq + " " + line);
+  const p = line.trim().split(/\s+/);
+  const cmd = p[0];
+  const info = { seq, line, kind: "", events: [] };
+  if (cmd === "CFG") {
+    s.tick = parseScaled(p[1], 4); s.imBps = BigInt(p[2]); s.mmBps = BigInt(p[3]);
+    info.kind = "setup"; return info;
+  }
+  if (cmd === "ACCT") {
+    if (!s.accts[p[1]]) { s.accts[p[1]] = { name: p[1], balance: 0n, position: 0n, entryCost: 0n, realized: 0n }; s.order.push(p[1]); }
+    info.kind = "setup"; return info;
+  }
+  if (TX_CMDS.has(cmd)) { s.pending.push({ seq, line, parts: p }); info.kind = "queued"; return info; }
+  if (cmd === "BLOCK") {
+    const mode = p[1] || "N";
+    s.blockNumber++;
+    let txs = s.pending; s.pending = [];
+    if (mode === "R") txs = [...txs].reverse();
+    const results = [];
+    txs.forEach((t, i) => {
+      const beforeTx = clone(s);
+      let res;
+      if (mode === "F" && i === 0) res = "FAILED";
+      else res = applyTx(s, t);
+      results.push({
+        block: s.blockNumber, seq: t.seq, line: t.line, res,
+        beforeTx, afterTx: clone(s), events: t.events || [], rested: t.rested
+      });
+      s.log.push("TX " + s.blockNumber + " " + t.seq + " " + res);
+    });
+    s.txrec.push(...results.map(r => ({ block: r.block, seq: r.seq, res: r.res })));
+    s.blocks.push({ block: s.blockNumber, mode });
+    info.kind = "block"; info.results = results; info.block = s.blockNumber; info.mode = mode;
+    return info;
+  }
+  info.kind = "unknown"; return info;
+}
+
+function dump(s) {
+  const out = [];
+  out.push("MARK  " + (s.mark === null ? "0.0000" : fmt4(s.mark)));
+  for (const o of s.book) out.push("BOOK  " + o.side + " " + fmt4(o.px) + " " + o.acct + " " + o.oid + " " + o.leaves);
+  for (const n of [...s.order].sort()) {
+    const a = s.accts[n];
+    out.push("ACCT " + n + " " + fmt4(a.balance) + " " + a.position + " " + fmt4(a.entryCost) + " " + fmt4(a.realized));
+  }
+  for (const r of s.rejects) out.push("REJ " + r.seq + " " + r.reason);
+  for (const t of s.pending) out.push("PENDING " + t.seq + " " + t.line);
+  for (const r of s.txrec) out.push("TX " + r.block + " " + r.seq + " " + r.res);
+  out.push("SHORTFALL " + fmt4(s.shortfall));
+  out.push("FUNDRES " + fmt4(s.fundResidual));
+  out.push("END " + s.lastSeq);
+  return out.join("\n") + "\n";
+}
+function logText(s) { return s.log.length ? s.log.join("\n") + "\n" : ""; }
+
+const MAIN = ["CFG 0.0100 1000 500","ACCT A","ACCT B","ACCT C","DEP A 1000.0000","DEP B 1000.0000","DEP C 50.0000",
+  "MARK 100.0000","NEW A a1 S 10 100.0000","NEW B b1 B 10 100.0000","BLOCK","MARK 110.0000","NEW C c1 B 10 110.0000",
+  "FUND 0.010000","BLOCK","MARK 200.0000","LIQCHK","BLOCK"];
+const VARIANTS = {
+  main: { name: "Main example", lines: MAIN,
+    desc: "examples/main.txt, the worked example in Spec v5 section 13. Each block applies its transactions in submission order." },
+  reversed: { name: "Reversed block", lines: MAIN.map((l, i) => i === 10 ? "BLOCK R" : l),
+    desc: "examples/reversed.txt. The same lines, but block 1 is BLOCK R, so the six waiting transactions apply in reverse order." },
+  shortfall: { name: "Shortfall", lines: MAIN.filter(l => !l.startsWith("FUND")).map(l => l === "MARK 200.0000" ? "MARK 210.0000" : l),
+    desc: "examples/shortfall.txt. The funding line is removed, and the last mark price is 210.0000 instead of 200.0000." }
+};
+const PROGRAM_DUMPS = { main: [
+"MARK  200.0000","ACCT A 11.0000 0 0.0000 -1000.0000","ACCT B 989.0000 10 1000.0000 0.0000","ACCT C 50.0000 0 0.0000 0.0000",
+"REJ 13 MARGIN","TX 1 5 OK","TX 1 6 OK","TX 1 7 OK","TX 1 8 OK","TX 1 9 OK","TX 1 10 OK","TX 2 12 OK","TX 2 13 REJ MARGIN",
+"TX 2 14 OK","TX 3 16 OK","TX 3 17 OK","SHORTFALL 0.0000","FUNDRES 0.0000","END 18"].join("\n") + "\n",
+  reversed: [
+"MARK  200.0000","ACCT A 1000.0000 0 0.0000 0.0000","ACCT B 1000.0000 0 0.0000 0.0000","ACCT C 50.0000 0 0.0000 0.0000",
+"REJ 10 NO_MARK","REJ 9 NO_MARK","REJ 13 MARGIN","TX 1 10 REJ NO_MARK","TX 1 9 REJ NO_MARK","TX 1 8 OK","TX 1 7 OK",
+"TX 1 6 OK","TX 1 5 OK","TX 2 12 OK","TX 2 13 REJ MARGIN","TX 2 14 OK","TX 3 16 OK","TX 3 17 OK","SHORTFALL 0.0000",
+"FUNDRES 0.0000","END 18"].join("\n") + "\n",
+  shortfall: [
+"MARK  210.0000","ACCT A 0.0000 0 0.0000 -1100.0000","ACCT B 1000.0000 10 1000.0000 0.0000","ACCT C 50.0000 0 0.0000 0.0000",
+"REJ 13 MARGIN","TX 1 5 OK","TX 1 6 OK","TX 1 7 OK","TX 1 8 OK","TX 1 9 OK","TX 1 10 OK","TX 2 12 OK","TX 2 13 REJ MARGIN",
+"TX 3 15 OK","TX 3 16 OK","SHORTFALL 100.0000","FUNDRES 0.0000","END 17"].join("\n") + "\n" };
+const PROGRAM_LOGS = {
+  main: ["1 CFG 0.0100 1000 500","2 ACCT A","3 ACCT B","4 ACCT C","5 DEP A 1000.0000","6 DEP B 1000.0000","7 DEP C 50.0000",
+    "8 MARK 100.0000","9 NEW A a1 S 10 100.0000","10 NEW B b1 B 10 100.0000","11 BLOCK","TX 1 5 OK","TX 1 6 OK","TX 1 7 OK",
+    "TX 1 8 OK","TX 1 9 OK","TX 1 10 OK","12 MARK 110.0000","13 NEW C c1 B 10 110.0000","14 FUND 0.010000","15 BLOCK",
+    "TX 2 12 OK","TX 2 13 REJ MARGIN","TX 2 14 OK","16 MARK 200.0000","17 LIQCHK","18 BLOCK","TX 3 16 OK","TX 3 17 OK"].join("\n") + "\n",
+  reversed: ["1 CFG 0.0100 1000 500","2 ACCT A","3 ACCT B","4 ACCT C","5 DEP A 1000.0000","6 DEP B 1000.0000","7 DEP C 50.0000",
+    "8 MARK 100.0000","9 NEW A a1 S 10 100.0000","10 NEW B b1 B 10 100.0000","11 BLOCK R","TX 1 10 REJ NO_MARK","TX 1 9 REJ NO_MARK",
+    "TX 1 8 OK","TX 1 7 OK","TX 1 6 OK","TX 1 5 OK","12 MARK 110.0000","13 NEW C c1 B 10 110.0000","14 FUND 0.010000","15 BLOCK",
+    "TX 2 12 OK","TX 2 13 REJ MARGIN","TX 2 14 OK","16 MARK 200.0000","17 LIQCHK","18 BLOCK","TX 3 16 OK","TX 3 17 OK"].join("\n") + "\n",
+  shortfall: ["1 CFG 0.0100 1000 500","2 ACCT A","3 ACCT B","4 ACCT C","5 DEP A 1000.0000","6 DEP B 1000.0000","7 DEP C 50.0000",
+    "8 MARK 100.0000","9 NEW A a1 S 10 100.0000","10 NEW B b1 B 10 100.0000","11 BLOCK","TX 1 5 OK","TX 1 6 OK","TX 1 7 OK",
+    "TX 1 8 OK","TX 1 9 OK","TX 1 10 OK","12 MARK 110.0000","13 NEW C c1 B 10 110.0000","14 BLOCK","TX 2 12 OK","TX 2 13 REJ MARGIN",
+    "15 MARK 210.0000","16 LIQCHK","17 BLOCK","TX 3 15 OK","TX 3 16 OK"].join("\n") + "\n"
+};
+
+function runAll(lines) {
+  let s = newState();
+  const snaps = [{ s: clone(s), info: null, before: null }];
+  lines.forEach((line, i) => {
+    const before = clone(s);
+    const info = handleLine(s, line, i + 1);
+    snaps.push({ s: clone(s), info, before });
+  });
+  return snaps;
+}
+
+const hasDOM = typeof document !== "undefined";
+let variant = "main", snaps = [], step = 0;
+
+function esc(x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function money(v) { return '<span class="' + (v < 0n ? "neg" : "") + '">' + fmt4(v) + "</span>"; }
+function posText(a) {
+  if (a.position > 0n) return "long " + a.position;
+  if (a.position < 0n) return "short " + (-a.position);
+  return "flat";
+}
+
+function describe(snap) {
+  const { info, s, before } = snap;
+  if (!info) return { status: "", note: "Start of the run. Nothing has been read yet. Press Next to apply the first input line." };
+  const p = info.line.split(/\s+/);
+  if (info.kind === "setup") {
+    if (p[0] === "CFG") return { status: "setup, applied at once", note: "Sets the price tick to " + fmt4(s.tick) + ", initial margin to " + (Number(s.imBps) / 100) + "%, and maintenance margin to " + (Number(s.mmBps) / 100) + "%. Setup lines apply immediately." };
+    return { status: "setup, applied at once", note: "Opens account " + p[1] + " with balance 0, position 0, entry cost 0, and realized PnL 0. Setup lines apply immediately." };
+  }
+  if (info.kind === "queued") {
+    return { status: "waiting for a block", note: "This is a transaction. It joins the queue (" + s.pending.length + " waiting) and changes nothing until a BLOCK includes it. A dump taken now would list it as PENDING." };
+  }
+  if (info.kind === "block") {
+    const modeText = info.mode === "R" ? "in reverse order" : info.mode === "F" ? "with the first transaction failed" : "in submission order";
+    if (!info.results.length) return { status: "block " + info.block, note: "Block " + info.block + " had no waiting transactions." };
+    const lines = info.results.map(r => "<div><code>" + esc(r.line) + "</code>: " + esc(explainTx(r)) + "</div>");
+    return { status: "block " + info.block + " applied", note: "Block " + info.block + " takes the " + info.results.length + " waiting transactions and applies them " + modeText + "." + lines.join("") };
+  }
+  return { status: "", note: "" };
+}
+
+function explainTx(r) {
+  const before = r.beforeTx;
+  const s = r.afterTx;
+  const p = r.line.split(/\s+/);
+  if (r.res === "FAILED") return "FAILED. It changes nothing.";
+  if (r.res.startsWith("REJ")) {
+    const reason = r.res.slice(4);
+    if (p[0] === "NEW" && reason === "MARGIN") {
+      const a = before.accts[p[1]];
+      const qty = BigInt(p[4]);
+      const need = imRequired(before, a, { side: p[3], qty });
+      return "Rejected with MARGIN. After adding this order, " + p[1] + " would need " + fmt4(need) + " of initial margin, and equity is " + fmt4(a ? equity(before, a) : 0n) + ". A rejected command changes nothing except the reject list.";
+    }
+    if (reason === "NO_MARK") return "Rejected with NO_MARK, because no mark price has been set yet when this transaction is applied.";
+    return "Rejected with " + reason + ". A rejected command changes nothing except the reject list.";
+  }
+  const a = (n) => s.accts[n];
+  if (p[0] === "DEP") return "OK. " + p[1] + " deposits " + fmt4(parseScaled(p[2], 4)) + ". Balance is now " + fmt4(a(p[1]).balance) + ".";
+  if (p[0] === "WD") return "OK. " + p[1] + " withdraws " + fmt4(parseScaled(p[2], 4)) + ". Balance is now " + fmt4(a(p[1]).balance) + ".";
+  if (p[0] === "MARK") {
+    const bits = ["OK. The mock oracle sets the mark price to " + fmt4(s.mark) + "."];
+    for (const n of Object.keys(s.accts).sort()) {
+      const ac = s.accts[n];
+      if (ac.position === 0n) continue;
+      const eq = equity(s, ac), mm = mmRequired(s, ac);
+      bits.push(n + " is " + posText(ac) + ", unrealized PnL " + fmt4(unrealized(s, ac)) + ", equity " + fmt4(eq) + ", maintenance margin " + fmt4(mm) + (eq < mm ? ". Equity is below maintenance margin." : "."));
+    }
+    return bits.join(" ");
+  }
+  if (p[0] === "NEW") {
+    const ev = r.events || [];
+    const who = a(p[1]);
+    if (ev.length) {
+      const changed = Object.keys(s.accts).sort().filter(n => s.accts[n].position !== before.accts[n].position)
+        .map(n => n + " is now " + posText(s.accts[n]) + " with entry cost " + fmt4(s.accts[n].entryCost));
+      return "OK. " + ev.join("; ") + ". The trade is at the resting order's price." + (changed.length ? " " + changed.join(". ") + "." : "") + (r.rested > 0n ? " " + r.rested + " rests on the book." : "");
+    }
+    return "OK. No matching order, so it rests on the book. " + p[1] + " needs " + fmt4(imRequired(s, who)) + " of initial margin, counting resting orders, and equity is " + fmt4(equity(s, who)) + ".";
+  }
+  if (p[0] === "CXL") return "OK. The resting order is canceled.";
+  if (p[0] === "FUND") {
+    const rate = parseScaled(p[1], 6);
+    const moves = [];
+    for (const n of Object.keys(s.accts).sort()) {
+      const delta = s.accts[n].balance - before.accts[n].balance;
+      if (delta === 0n) continue;
+      moves.push(n + (delta < 0n ? " pays " : " receives ") + fmt4(abs(delta)) + ", and the balance is now " + fmt4(s.accts[n].balance));
+    }
+    const side = rate > 0n ? "The rate is positive, so longs pay shorts." : rate < 0n ? "The rate is negative, so shorts pay longs." : "The rate is zero, so nobody pays.";
+    let text = "OK. Funding at " + (Number(abs(rate)) / 10000) + "% of each position's value at mark " + fmt4(s.mark) + ". " + side;
+    if (moves.length) text += " " + moves.join(". ") + ".";
+    if (s.fundResidual !== before.fundResidual) text += " Funding residual is now " + fmt4(s.fundResidual) + ".";
+    return text;
+  }
+  if (p[0] === "LIQCHK") {
+    const liq = [];
+    for (const n of Object.keys(before.accts).sort()) {
+      const b = before.accts[n], now = s.accts[n];
+      if (b.position !== 0n && now.position === 0n) {
+        liq.push(n + " was below maintenance margin, so its whole position of " + abs(b.position) + (b.position > 0n ? " long" : " short") + " is closed at the mark " + fmt4(s.mark) + ". Realized PnL on the close is " + fmt4(now.realized - b.realized) + ", and " + n + "'s balance goes from " + fmt4(b.balance) + " to " + fmt4(now.balance) + ".");
+      }
+    }
+    const sf = s.shortfall - before.shortfall;
+    return "OK. Checked accounts in name order. " + (liq.length ? liq.join(" ") : "No account was below its maintenance margin.") + (sf > 0n ? " The loss was more than the collateral, so a shortfall of " + fmt4(sf) + " is recorded and the balance is set to 0." : "");
+  }
+  return r.res;
+}
+
+function txStatusFor(s, seq) {
+  if (s.pending.some(t => t.seq === seq)) return ["wait", "waiting"];
+  const r = s.txrec.find(t => t.seq === seq);
+  if (!r) return null;
+  if (r.res === "OK") return ["done", "block " + r.block + " OK"];
+  if (r.res === "FAILED") return ["rej", "block " + r.block + " FAILED"];
+  return ["rej", "block " + r.block + " " + r.res];
+}
+
+function render() {
+  const v = VARIANTS[variant];
+  const snap = snaps[step];
+  const s = snap.s;
+  document.getElementById("variantDesc").textContent = v.desc;
+  document.getElementById("progress").textContent = "Step " + step + " of " + v.lines.length;
+  document.getElementById("back").disabled = step === 0;
+  document.getElementById("next").disabled = step === v.lines.length;
+
+  const ol = document.getElementById("lines");
+  ol.innerHTML = v.lines.map((l, i) => {
+    const seq = i + 1;
+    const cls = seq === step ? "current" : seq > step ? "future" : "";
+    let tag = "";
+    if (seq <= step) {
+      if (/^(CFG|ACCT)/.test(l)) tag = '<span class="tag setup">setup</span>';
+      else if (l.startsWith("BLOCK")) tag = '<span class="tag done">block</span>';
+      else { const st = txStatusFor(s, seq); if (st) tag = '<span class="tag ' + st[0] + '">' + esc(st[1]) + "</span>"; }
+    }
+    return '<li class="' + cls + '" data-i="' + seq + '"><span class="seq">' + seq + "</span><span>" + esc(l) + "</span>" + tag + "</li>";
+  }).join("");
+  ol.querySelectorAll("li").forEach(li => li.addEventListener("click", () => { step = Number(li.dataset.i); render(); }));
+  const cur = ol.querySelector("li.current"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+
+  const d = describe(snap);
+  document.getElementById("stepLabel").textContent = snap.info ? "Line " + snap.info.seq : "";
+  document.getElementById("stepCmd").textContent = snap.info ? snap.info.line : "(start)";
+  document.getElementById("stepStatus").innerHTML = d.status ? '<span class="tag ' + (d.status.startsWith("waiting") ? "wait" : "done") + '">' + esc(d.status) + "</span>" : "";
+  document.getElementById("stepNote").innerHTML = d.note;
+
+  const vn = document.getElementById("variantNote");
+  vn.hidden = true;
+  if (variant === "reversed" && snap.info && snap.info.kind === "block" && snap.info.block === 1) {
+    const rej = snap.info.results.filter(r => r.res === "REJ NO_MARK").length;
+    vn.hidden = false;
+    vn.innerHTML = "Spec v5 section 13: <code>BLOCK R</code> applies all six transactions in block 1 in reverse order, so both orders are applied before <code>MARK 100.0000</code>. " + (rej ? "Both orders are rejected with <code>NO_MARK</code> (" + rej + " rejected here), because no mark price has been set yet. The deposits still apply afterward." : "");
+  }
+
+  document.getElementById("markLabel").textContent = "Mark price: " + (s.mark === null ? "not set" : fmt4(s.mark));
+  document.getElementById("pending").innerHTML = s.pending.length ? s.pending.map(t => '<div class="mono">' + t.seq + " " + esc(t.line) + "</div>").join("") : '<div class="empty">Nothing waiting.</div>';
+  document.getElementById("book").innerHTML = s.book.length ? '<table><tr><th class="l">Side</th><th>Price</th><th class="l">Account</th><th class="l">Order</th><th>Left</th></tr>' + s.book.map(o => "<tr><td class='l'>" + (o.side === "B" ? "Buy" : "Sell") + "</td><td>" + fmt4(o.px) + "</td><td class='l'>" + esc(o.acct) + "</td><td class='l'>" + esc(o.oid) + "</td><td>" + o.leaves + "</td></tr>").join("") + "</table>" : '<div class="empty">Empty.</div>';
+  document.getElementById("rejects").innerHTML = s.rejects.length ? s.rejects.map(r => '<div class="mono">REJ ' + r.seq + " " + esc(r.reason) + "</div>").join("") : '<div class="empty">None.</div>';
+
+  const names = [...s.order].sort();
+  document.getElementById("accounts").innerHTML = names.length ? '<table><tr><th class="l">Account</th><th>Balance</th><th>Position</th><th>Entry cost</th><th>Realized PnL</th><th>Unrealized PnL</th><th>Equity</th><th>IM req.</th><th>MM req.</th><th class="l">Status</th></tr>' +
+    names.map(n => { const a = s.accts[n]; const eq = equity(s, a); const mm = mmRequired(s, a);
+      const shown = a.position > 0n ? a.position + " long" : a.position < 0n ? (-a.position) + " short" : "0";
+      let st = "";
+      if (a.position !== 0n && s.mark !== null) st = eq < mm ? '<span class="flag">below maintenance</span>' : '<span class="ok">above maintenance</span>';
+      return "<tr><td class='l'>" + esc(n) + "</td><td>" + money(a.balance) + "</td><td>" + shown + "</td><td>" + fmt4(a.entryCost) + "</td><td>" + money(a.realized) + "</td><td>" + money(unrealized(s, a)) + "</td><td>" + money(eq) + "</td><td>" + fmt4(imRequired(s, a)) + "</td><td>" + fmt4(mm) + "</td><td class='l'>" + st + "</td></tr>"; }).join("") + "</table>" : '<div class="empty">No accounts yet.</div>';
+
+  document.getElementById("txrec").innerHTML = s.txrec.length ? '<table><tr><th>Block</th><th>Line</th><th class="l">Result</th></tr>' + s.txrec.map(r => "<tr><td>" + r.block + "</td><td>" + r.seq + "</td><td class='l " + (r.res === "OK" ? "ok" : "flag") + "'>" + esc(r.res) + "</td></tr>").join("") + "</table>" : '<div class="empty">No blocks yet.</div>';
+  document.getElementById("log").textContent = s.log.length ? logText(s) : "(empty)";
+  document.getElementById("totals").textContent = "Shortfall: " + fmt4(s.shortfall) + "   Funding residual: " + fmt4(s.fundResidual);
+
+  const dd = dump(s);
+  document.getElementById("dump").textContent = dd;
+  const sd = document.getElementById("specdump");
+  const dc = document.getElementById("dumpcheck");
+  const ref = PROGRAM_DUMPS[variant];
+  const done = step === v.lines.length;
+  sd.textContent = ref;
+  if (!done) {
+    dc.hidden = true;
+    dc.textContent = "";
+  } else {
+    dc.hidden = false;
+    const dumpOk = dd === ref;
+    const logOk = logText(s) === PROGRAM_LOGS[variant];
+    dc.innerHTML = dumpOk && logOk
+      ? '<span class="ok">The dump and the event log from this page match the Java program exactly.</span>'
+      : '<span class="flag">The dump or the event log from this page does not match the Java program.</span>';
+  }
+  let note = done ? "End of the run." : "The dump below is the state after the current line. Move to the last step to compare the final dump with the Java program.";
+  if (done && variant === "reversed") note += " Spec v5 section 13 says A, B, and C end with balances of 1,000, 1,000, and 50, and no positions.";
+  if (done && variant === "shortfall") note += " Spec v5 section 13 says A ends with balance 0 and a shortfall of 100. The cash check in section 12 subtracts the shortfall: balances 1,050.0000 plus funding residual 0 minus shortfall 100.0000 equals deposits 2,050.0000 plus the liquidation PnL of minus 1,100.0000. Both sides are 950.0000.";
+  document.getElementById("finalNote").textContent = note;
+}
+
+if (hasDOM) {
+  snaps = runAll(VARIANTS[variant].lines);
+  document.getElementById("next").addEventListener("click", () => { if (step < VARIANTS[variant].lines.length) { step++; render(); } });
+  document.getElementById("back").addEventListener("click", () => { if (step > 0) { step--; render(); } });
+  document.getElementById("reset").addEventListener("click", () => { step = 0; render(); });
+  document.querySelectorAll("#variants button").forEach(b => b.addEventListener("click", () => {
+    variant = b.dataset.v; step = 0; snaps = runAll(VARIANTS[variant].lines);
+    document.querySelectorAll("#variants button").forEach(x => x.classList.toggle("active", x === b));
+    render();
+  }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" && step < VARIANTS[variant].lines.length) { step++; render(); }
+    if (e.key === "ArrowLeft" && step > 0) { step--; render(); }
+  });
+  render();
+}
+if (typeof module !== "undefined") { module.exports = { runAll, dump, logText, VARIANTS, PROGRAM_DUMPS, PROGRAM_LOGS, fmt4 }; }
+
+/* Interactive architecture diagram of the Java files. */
+const ARCH_NODES = {
+  input:    { x:24,  y:56,  w:150, h:72, name:"Input lines", sub:"plain text commands", ext:true,
+    text:"One command per line: CFG, ACCT, DEP, WD, NEW, CXL, MARK, FUND, LIQCHK, and BLOCK. Blank lines and lines that start with # are dropped and are not numbered." },
+  main:     { x:230, y:56,  w:168, h:72, name:"Main.java", sub:"run, replay, Session",
+    text:"Session reads each input line, asks Log to number and append it, then routes it. run writes the log and the dump. replay reads a saved log, checks the numbering, and applies every recorded line to a fresh engine." },
+  commands: { x:448, y:56,  w:184, h:72, name:"Commands.java", sub:"named command records",
+    text:"Parses each line into a named record: Cfg, Acct, Block, Dep, Wd, New, Cxl, Mark, Fund, or Liqchk. CFG and ACCT apply immediately. The other trading commands are transactions. BLOCK carries the mode N, R, or F. A bare BLOCK means N." },
+  chain:    { x:800, y:48,  w:250, h:86, name:"Chain.java", sub:"queue, blocks, record",
+    text:"The mock onchain part. Transactions wait in the pending queue. include increments blockNumber, takes every waiting transaction, and orders them: N keeps submission order, R reverses it, and F records the first transaction as FAILED. Each result is a TxResult: block, seq, and OK, REJ with a reason, or FAILED. Replay uses replayBlock and does not reorder or fail again from the mode flag." },
+  log:      { x:230, y:240, w:168, h:80, name:"Log.java", sub:"numbered event log",
+    text:"Numbers each input line from 1 and appends it before the line is handled, as seq and the command. After a live BLOCK, Main appends the TxResult lines right after that BLOCK line. Replay copies the numbered input lines and the recorded TX lines." },
+  dump:     { x:448, y:240, w:184, h:80, name:"Dump.java", sub:"canonical state dump",
+    text:"Reads the engine and the chain. MARK and BOOK use two spaces after the tag. Other tags use one space. ACCT columns are account, balance, position, entryCost, and realized. The file ends with a newline." },
+  engine:   { x:800, y:230, w:250, h:96, name:"Engine.java", sub:"margin, funding, liquidation",
+    text:"Applies CFG and ACCT at once. Applies each transaction when a block includes it, using the state left by earlier transactions in the same block. Holds accounts, the book, rejects, mark, shortfall, fundResidual, and lastSeq. Margin rounds up with BPS_PER_UNIT. A partial close uses entryCostClosed." },
+  book:     { x:800, y:480, w:150, h:72, name:"Book.java", sub:"price and time",
+    text:"Resting buys, highest price first, and resting sells, lowest price first. At the same price, the earlier order comes first. A new buy trades with the lowest sell while that sell is at or below the buy limit, and the reverse for a new sell. The fill price is the resting order's price." },
+  model:    { x:980, y:480, w:150, h:72, name:"Model.java", sub:"accounts and prices",
+    text:"Defines Price, Rate, Account, Order, and the value records Reject, Pending, TxResult, and AppliedFill. Account fields are balance, position, entryCost, and realized. Position is signed: positive is long, negative is short." },
+  output:   { x:448, y:480, w:184, h:72, name:"State dump", sub:"compared byte for byte", ext:true,
+    text:"The fixed text summary of the state. Replay must produce the same dump as the live run, byte for byte." }
+};
+
+const ARCH_EDGES = {
+  e_in_main: { from:"input", to:"main", d:"M174,92 L230,92", lx:202, ly:82, anc:"middle", label:"lines",
+    text:"Input lines go to Main.java, one at a time." },
+  e_main_log: { from:"main", to:"log", d:"M280,128 L280,240", lx:272, ly:188, anc:"end", label:"append",
+    text:"Main hands each input line to Log.java, which numbers it from 1 and appends it before the line is handled. Main also sets engine.lastSeq from that sequence number." },
+  e_log_main: { from:"log", to:"main", d:"M350,240 L350,128", lx:358, ly:188, anc:"start", label:"replay",
+    text:"For replay, Log.lines splits the saved log. Main checks that input sequence numbers run 1, 2, 3, and so on, then applies every recorded line to a fresh engine." },
+  e_main_cmd: { from:"main", to:"commands", d:"M398,92 L448,92", lx:423, ly:82, anc:"middle", label:"parse",
+    text:"Main passes each line to Commands.java, which returns a named record." },
+  e_cmd_engine: { from:"commands", to:"engine", d:"M540,128 L540,158 L620,158 L620,270 L800,270", lx:580, ly:148, anc:"middle", label:"CFG, ACCT",
+    text:"CFG and ACCT apply immediately. Main calls Engine.cfg or Engine.acct. They skip the queue. An account starts with balance 0, position 0, entryCost 0, and realized 0." },
+  e_cmd_chain: { from:"commands", to:"chain", d:"M632,72 L800,72", lx:716, ly:62, anc:"middle", label:"queue",
+    text:"DEP, WD, NEW, CXL, MARK, FUND, and LIQCHK are transactions. Main checks the field count, then Chain.enqueue adds the transaction to the pending queue in submission order. It changes nothing until a block includes it." },
+  e_cmd_block: { from:"commands", to:"chain", d:"M632,118 L800,118", lx:716, ly:132, anc:"middle", label:"BLOCK",
+    text:"A BLOCK command tells Chain.java to include every waiting transaction in the next block. BLOCK N keeps submission order, BLOCK R reverses it, and BLOCK F records the first transaction as FAILED." },
+  e_chain_engine: { from:"chain", to:"engine", d:"M860,134 L860,230", lx:848, ly:186, anc:"end", label:"apply",
+    text:"Chain sends the block's transactions to Engine.apply one at a time, in the block's order. On BLOCK F, the first transaction is recorded as FAILED and is not applied. Margin is checked at this point." },
+  e_engine_chain: { from:"engine", to:"chain", d:"M990,230 L990,134", lx:1002, ly:186, anc:"start", label:"result",
+    text:"Engine.apply returns OK, or REJ and a reason such as MARGIN or NO_MARK. Chain records that result as a TxResult. A FAILED transaction does not call Engine.apply." },
+  e_engine_book: { from:"engine", to:"book", d:"M840,326 L840,480", lx:828, ly:408, anc:"end", label:"NEW, CXL",
+    text:"For NEW, Engine checks the order, including margin unless the order only reduces the position, then Book matches or rests it. CXL removes a resting order. Liquidation cancels that account's resting orders through the book." },
+  e_book_engine: { from:"book", to:"engine", d:"M900,480 L900,326", lx:912, ly:408, anc:"start", label:"fills",
+    text:"Book reports each fill to Engine. Engine.applyFill updates both accounts. Opening adds the fill's notional to entryCost. A partial close realizes PnL toward zero, and entryCostClosed leaves any leftover fraction in the entry cost." },
+  e_engine_model: { from:"engine", to:"model", d:"M1040,326 L1040,480", lx:1052, ly:408, anc:"start", label:"Account",
+    text:"Engine stores each account as an Account from Model.java: balance, position, entryCost, and realized. Prices use Price. Funding rates use Rate. Rejects use the Reject record." },
+  e_engine_dump: { from:"engine", to:"dump", d:"M800,308 L632,308", lx:716, ly:298, anc:"middle", label:"state",
+    text:"Dump reads the engine: mark, book, accounts, rejects, shortfall, funding residual, and lastSeq. lastSeq was set from the log sequence as each input line was numbered." },
+  e_chain_dump: { from:"chain", to:"dump", d:"M800,96 L760,96 L760,248 L632,248", lx:696, ly:238, anc:"middle", label:"PENDING, TX",
+    text:"Dump reads Chain for the waiting transactions, written as PENDING lines, and for the onchain record, written as TX lines." },
+  e_chain_log: { from:"chain", to:"log", d:"M1050,90 L1140,90 L1140,630 L314,630 L314,320", lx:700, ly:622, anc:"middle", label:"TX lines, via Main",
+    text:"Chain.include returns one TxResult per transaction. Main appends those lines to the log right after the BLOCK line. A TX line has no sequence number of its own, so END stays equal to the last input line." },
+  e_dump_out: { from:"dump", to:"output", d:"M540,320 L540,480", lx:532, ly:404, anc:"end", label:"write",
+    text:"Dump writes the canonical state dump. Replay must produce the same bytes as the live run." }
+};
+
+const ARCH_PATHS = {
+  setup: { name:"Setup", steps:[
+    ["e_in_main", "A CFG or ACCT line arrives from the input."],
+    ["e_main_log", "Log.java numbers the line and appends it to the event log before it is handled."],
+    ["e_main_cmd", "Commands.java parses the line into a Cfg record or an Acct record."],
+    ["e_cmd_engine", "CFG and ACCT apply immediately, so the command goes to Engine.java and skips the queue. CFG stores the tick, imBps, and mmBps. ACCT opens the account with position 0."]
+  ]},
+  tx: { name:"Transaction waits", steps:[
+    ["e_in_main", "A transaction line arrives, for example NEW B b1 B 10 100.0000."],
+    ["e_main_log", "Log.java numbers the line and appends it to the event log."],
+    ["e_main_cmd", "Commands.java parses the line and sees that it is a transaction."],
+    ["e_cmd_chain", "The transaction joins the queue in Chain.java. It changes nothing yet. A dump taken now would list it as PENDING."]
+  ]},
+  block: { name:"BLOCK applies queue", steps:[
+    ["e_in_main", "A BLOCK line arrives: BLOCK, BLOCK N, BLOCK R, or BLOCK F."],
+    ["e_main_log", "Log.java numbers the BLOCK line and appends it."],
+    ["e_main_cmd", "Commands.java parses the BLOCK line. A bare BLOCK means mode N."],
+    ["e_cmd_block", "Main calls Chain.include with that mode. Chain increments blockNumber and takes every waiting transaction."],
+    ["e_chain_engine", "Chain sends the transactions to Engine.java one at a time, in submission order, reverse order, or with the first one failed."],
+    ["e_engine_book", "For NEW, Engine checks margin at apply time, then Book matches or rests the order. CXL and a liquidation cancel resting orders through the book."],
+    ["e_book_engine", "When a trade happens, Book returns the fills. Engine.applyFill updates both positions. A partial close uses entryCostClosed."],
+    ["e_engine_model", "Engine updates each Account: balance, position, entryCost, and realized. MARK, FUND, and LIQCHK also act in Engine: the mark price, funding payments, liquidation, and any shortfall."],
+    ["e_engine_chain", "Each transaction's result goes back to Chain.java: OK, REJ with a reason, or FAILED."],
+    ["e_chain_log", "Main appends Chain's block results to the log right after the BLOCK line, as the onchain record."]
+  ]},
+  replay: { name:"Replay", steps:[
+    ["e_log_main", "Log.java reads the saved log, and Main checks that the input sequence numbers run 1, 2, 3."],
+    ["e_main_cmd", "Each recorded input line is parsed again by Commands.java. Setup lines and transactions follow the same routing as a live run."],
+    ["e_chain_engine", "For a BLOCK, Main collects the TX lines that follow it. Chain.replayBlock applies those recorded results in the recorded order. It does not reverse a BLOCK R again, and it does not fail a transaction again from the mode flag. A FAILED result changes nothing. Any other result must match what Engine.apply returns."],
+    ["e_engine_dump", "Dump.java reads the state of the fresh engine after replay."],
+    ["e_dump_out", "The dump from replay must match the live run's dump byte for byte."]
+  ]},
+  final: { name:"Final dump", steps:[
+    ["e_engine_dump", "Dump.java reads the mark price, book, accounts, rejects, shortfall, funding residual, and lastSeq from the engine."],
+    ["e_chain_dump", "It adds the waiting transactions as PENDING lines and the block results as TX lines, both from Chain.java."],
+    ["e_dump_out", "Dump.java writes the file in the fixed order from Spec v5 section 11. MARK and BOOK use two spaces after the tag. The file ends with a newline."]
+  ]}
+};
+
+(function initArch() {
+  if (typeof document === "undefined" || !document.getElementById("archSvg")) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const edgeG = document.getElementById("archEdges");
+  const nodeG = document.getElementById("archNodes");
+  const edgeEls = {}, nodeEls = {};
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  for (const [id, e] of Object.entries(ARCH_EDGES)) {
+    const g = el("g", { class: "arch-edge", "data-id": id, tabindex: "0", role: "button", "aria-label": e.from + " to " + e.to + ": " + e.label }, edgeG);
+    el("path", { class: "hit", d: e.d }, g);
+    const attrs = { class: "line", d: e.d, "marker-end": "url(#arrow)" };
+    if (e.both) attrs["marker-start"] = "url(#arrow)";
+    el("path", attrs, g);
+    const t = el("text", { x: e.lx, y: e.ly, "text-anchor": e.anc || "middle" }, g);
+    t.textContent = e.label;
+    edgeEls[id] = g;
+    const pick = () => selectEdge(id);
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+  }
+  for (const [id, n] of Object.entries(ARCH_NODES)) {
+    const g = el("g", { class: "arch-node" + (n.ext ? " ext" : ""), "data-id": id, tabindex: "0", role: "button", "aria-label": n.name }, nodeG);
+    el("rect", { x: n.x, y: n.y, width: n.w, height: n.h, rx: 8 }, g);
+    const t1 = el("text", { x: n.x + n.w / 2, y: n.y + n.h / 2 - 4, "text-anchor": "middle", class: "nm" }, g);
+    t1.textContent = n.name;
+    const t2 = el("text", { x: n.x + n.w / 2, y: n.y + n.h / 2 + 16, "text-anchor": "middle", class: "sub" }, g);
+    t2.textContent = n.sub;
+    nodeEls[id] = g;
+    const pick = () => selectNode(id);
+    g.addEventListener("click", pick);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+  }
+
+  let pathKey = "setup", aStep = 0, sel = null, timer = null;
+  const detail = document.getElementById("archDetail");
+  const pathsBox = document.getElementById("archPaths");
+
+  for (const [k, p] of Object.entries(ARCH_PATHS)) {
+    const b = document.createElement("button");
+    b.textContent = p.name;
+    b.dataset.p = k;
+    b.addEventListener("click", () => { stopPlay(); pathKey = k; aStep = 0; sel = null; drawArch(); });
+    pathsBox.appendChild(b);
+  }
+
+  const escA = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  function stopPlay() {
+    if (timer) { clearInterval(timer); timer = null; }
+    document.getElementById("archPlay").textContent = "Play";
+  }
+  function selectNode(id) {
+    stopPlay();
+    sel = sel && sel.type === "node" && sel.id === id ? null : { type: "node", id };
+    aStep = 0;
+    drawArch();
+  }
+  function selectEdge(id) {
+    stopPlay();
+    sel = sel && sel.type === "edge" && sel.id === id ? null : { type: "edge", id };
+    aStep = 0;
+    drawArch();
+  }
+  const nameOf = id => ARCH_NODES[id].name;
+
+  function drawArch() {
+    const path = ARCH_PATHS[pathKey];
+    document.querySelectorAll("#archPaths button").forEach(b => b.classList.toggle("active", b.dataset.p === pathKey));
+    for (const g of Object.values(edgeEls)) g.setAttribute("class", "arch-edge");
+    for (const g of Object.values(nodeEls)) g.setAttribute("class", g.classList.contains("ext") ? "arch-node ext" : "arch-node");
+    for (const g of Object.values(edgeEls)) {
+      const mk = g.querySelector("path.line");
+      mk.setAttribute("marker-end", "url(#arrow)");
+      if (mk.hasAttribute("marker-start")) mk.setAttribute("marker-start", "url(#arrow)");
+    }
+
+    const stepsOl = document.getElementById("archSteps");
+    stepsOl.innerHTML = "";
+    document.getElementById("archPathTitle").textContent = "Steps: " + path.name;
+    path.steps.forEach((st, i) => {
+      const li = document.createElement("li");
+      const e = ARCH_EDGES[st[0]];
+      li.textContent = nameOf(e.from) + " to " + nameOf(e.to) + ": " + st[1];
+      if (i + 1 === aStep) li.className = "current";
+      li.addEventListener("click", () => { stopPlay(); sel = null; aStep = i + 1; drawArch(); });
+      stepsOl.appendChild(li);
+    });
+
+    if (sel) {
+      for (const g of Object.values(edgeEls)) g.classList.add("dim");
+      for (const g of Object.values(nodeEls)) g.classList.add("dim");
+      if (sel.type === "node") {
+        const n = ARCH_NODES[sel.id];
+        nodeEls[sel.id].classList.remove("dim");
+        nodeEls[sel.id].classList.add("sel");
+        const ins = [], outs = [];
+        for (const [eid, e] of Object.entries(ARCH_EDGES)) {
+          if (e.from === sel.id || e.to === sel.id) {
+            edgeEls[eid].classList.remove("dim");
+            edgeEls[eid].classList.add("rel");
+            edgeEls[eid].querySelector("path.line").setAttribute("marker-end", "url(#arrowRel)");
+            const other = e.from === sel.id ? e.to : e.from;
+            nodeEls[other].classList.remove("dim");
+            if (e.to === sel.id) ins.push("from " + nameOf(e.from) + " (" + e.label + ")");
+            else outs.push("to " + nameOf(e.to) + " (" + e.label + ")");
+          }
+        }
+        detail.innerHTML = "<b>" + escA(n.name) + "</b><br>" + escA(n.text) +
+          "<br><br><b>Flows in:</b> " + escA(ins.length ? ins.join("; ") : "none") +
+          "<br><b>Flows out:</b> " + escA(outs.length ? outs.join("; ") : "none");
+      } else {
+        const e = ARCH_EDGES[sel.id];
+        edgeEls[sel.id].classList.remove("dim");
+        edgeEls[sel.id].classList.add("sel");
+        nodeEls[e.from].classList.remove("dim");
+        nodeEls[e.to].classList.remove("dim");
+        detail.innerHTML = "<b>" + escA(nameOf(e.from) + " to " + nameOf(e.to)) + "</b><br>" + escA(e.text);
+      }
+      document.getElementById("archProgress").textContent = "";
+    } else if (aStep > 0) {
+      const st = path.steps[aStep - 1];
+      const e = ARCH_EDGES[st[0]];
+      for (const g of Object.values(edgeEls)) g.classList.add("dim");
+      for (const g of Object.values(nodeEls)) g.classList.add("dim");
+      for (let i = 0; i < aStep - 1; i++) {
+        const pe = ARCH_EDGES[path.steps[i][0]];
+        edgeEls[path.steps[i][0]].classList.remove("dim");
+        nodeEls[pe.from].classList.remove("dim");
+        nodeEls[pe.to].classList.remove("dim");
+      }
+      edgeEls[st[0]].classList.remove("dim");
+      edgeEls[st[0]].classList.add("hot");
+      edgeEls[st[0]].querySelector("path.line").setAttribute("marker-end", "url(#arrowHot)");
+      nodeEls[e.from].classList.remove("dim"); nodeEls[e.from].classList.add("hot");
+      nodeEls[e.to].classList.remove("dim"); nodeEls[e.to].classList.add("hot");
+      detail.innerHTML = "<b>Step " + aStep + " of " + path.steps.length + ": " + escA(nameOf(e.from) + " to " + nameOf(e.to)) + "</b><br>" + escA(st[1]) + "<br><br>" + escA(e.text);
+      document.getElementById("archProgress").textContent = "Step " + aStep + " of " + path.steps.length;
+    } else {
+      detail.innerHTML = "<b>" + escA(path.name) + "</b><br>Press Next or Play to follow this path through the diagram, or click a component or an arrow. Click a step in the list to jump to it.";
+      document.getElementById("archProgress").textContent = "Step 0 of " + path.steps.length;
+    }
+    document.getElementById("archBack").disabled = aStep === 0;
+    document.getElementById("archNext").disabled = aStep >= path.steps.length;
+  }
+
+  document.getElementById("archNext").addEventListener("click", () => { stopPlay(); sel = null; if (aStep < ARCH_PATHS[pathKey].steps.length) aStep++; drawArch(); });
+  document.getElementById("archBack").addEventListener("click", () => { stopPlay(); sel = null; if (aStep > 0) aStep--; drawArch(); });
+  document.getElementById("archReset").addEventListener("click", () => { stopPlay(); sel = null; aStep = 0; drawArch(); });
+  document.getElementById("archClear").addEventListener("click", () => { stopPlay(); sel = null; aStep = 0; drawArch(); });
+  document.getElementById("archPlay").addEventListener("click", () => {
+    if (timer) { stopPlay(); return; }
+    sel = null;
+    if (aStep >= ARCH_PATHS[pathKey].steps.length) aStep = 0;
+    aStep++;
+    drawArch();
+    document.getElementById("archPlay").textContent = "Pause";
+    timer = setInterval(() => {
+      if (aStep >= ARCH_PATHS[pathKey].steps.length) { stopPlay(); return; }
+      aStep++;
+      drawArch();
+    }, 1600);
+  });
+  drawArch();
+})();
+
+</script>
+</body>
+</html>
